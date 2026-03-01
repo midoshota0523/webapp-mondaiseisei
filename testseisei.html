@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>塾生問題ポータル（スマホ版）</title>
+    <style>
+        :root {
+            --color-math: #e3f2fd; --color-math-border: #2196f3;
+            --color-lang: #ffebee; --color-lang-border: #f44336;
+            --color-soc: #fff3e0; --color-soc-border: #ff9800;
+            --color-sci: #e8f5e9; --color-sci-border: #4caf50;
+        }
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #f5f5f5; margin: 0; padding: 10px; }
+        .container { max-width: 600px; margin: 0 auto; background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #333; font-size: 20px; }
+        h2 { color: #555; font-size: 18px; margin-top: 20px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; }
+        input, select, textarea { width: 100%; padding: 10px; box-sizing: border-box; border: 1px solid #ddd; border-radius: 4px; font-size: 16px; }
+        button { background-color: #333; color: white; padding: 12px; border: none; border-radius: 4px; cursor: pointer; width: 100%; font-size: 16px; margin-bottom: 10px; }
+        button.pdf-btn { background-color: #4caf50; }
+        .filter-area { display: flex; flex-direction: column; gap: 10px; padding: 15px; background: #eee; border-radius: 4px; }
+        .problem-card { background: white; padding: 15px; margin-bottom: 10px; border-radius: 4px; border-left: 5px solid #ccc; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .problem-card.math { background-color: var(--color-math); border-left-color: var(--color-math-border); }
+        .problem-card.lang { background-color: var(--color-lang); border-left-color: var(--color-lang-border); }
+        .problem-card.soc { background-color: var(--color-soc); border-left-color: var(--color-soc-border); }
+        .problem-card.sci { background-color: var(--color-sci); border-left-color: var(--color-sci-border); }
+        .card-header { font-size: 0.75em; color: #666; }
+        .card-content { font-size: 0.9em; white-space: pre-wrap; margin-top: 5px; word-wrap: break-word;}
+        
+        /* PDF印刷時のスタイル */
+        @media print {
+            body { background: white; padding: 0; }
+            .container { box-shadow: none; width: 100%; }
+            .form-group, button, .filter-area, h2 { display: none; }
+            h1 { font-size: 18px; }
+            .problem-card { border: 1px solid #ccc; page-break-inside: avoid; }
+        }
+    </style>
+</head>
+<body>
+    <h1>塾生問題ポータル</h1>
+    <div class="container">
+        <h2>問題登録</h2>
+        <div class="form-group"><label>学年</label><select id="grade"><option value="小1">小1</option><option value="小2">小2</option><option value="小3">小3</option><option value="小4">小4</option><option value="小5">小5</option><option value="小6">小6</option><option value="中1">中1</option><option value="中2">中2</option><option value="中3">中3</option></select></div>
+        <div class="form-group"><label>科目</label><select id="subject"><option value="math">算数・数学</option><option value="lang">国語</option><option value="soc">社会</option><option value="sci">理科</option></select></div>
+        <div class="form-group"><label>単元名</label><input type="text" id="unit" placeholder="例：一次方程式"></div>
+        <div class="form-group"><label>問題内容（テキストまたはURL）</label><textarea id="content" rows="4"></textarea></div>
+        <button onclick="saveProblem()">問題を登録する</button>
+
+        <hr>
+
+        <h2>一覧・検索・PDF作成</h2>
+        <div class="filter-area">
+            <select id="filterGrade" onchange="renderProblems()">
+                <option value="">全学年</option>
+                <option value="小1">小1</option><option value="小2">小2</option><option value="小3">小3</option>
+                <option value="小4">小4</option><option value="小5">小5</option><option value="小6">小6</option>
+                <option value="中1">中1</option><option value="中2">中2</option><option value="中3">中3</option>
+            </select>
+            <select id="filterSubject" onchange="renderProblems()"><option value="">全科目</option><option value="math">算数・数学</option>...<option value="sci">理科</option></select>
+            <input type="text" id="filterUnit" placeholder="単元名で絞り込み" oninput="renderProblems()">
+            <button class="pdf-btn" onclick="exportToPDF()">この条件でPDFを作成</button>
+        </div>
+        <div id="problemList" class="problem-list"></div>
+    </div>
+    <script>
+        window.onload = renderProblems;
+
+        function saveProblem() {
+            const problem = { id: Date.now(), grade: document.getElementById('grade').value, subject: document.getElementById('subject').value, unit: document.getElementById('unit').value, content: document.getElementById('content').value };
+            let problems = JSON.parse(localStorage.getItem('jukuProblems') || '[]');
+            problems.push(problem);
+            localStorage.setItem('jukuProblems', JSON.stringify(problems));
+            document.getElementById('unit').value = '';
+            document.getElementById('content').value = '';
+            renderProblems();
+        }
+
+        function renderProblems() {
+            const fGrade = document.getElementById('filterGrade').value;
+            const fSubject = document.getElementById('filterSubject').value;
+            const fUnit = document.getElementById('filterUnit').value;
+            const problems = JSON.parse(localStorage.getItem('jukuProblems') || '[]');
+            const listElement = document.getElementById('problemList');
+            listElement.innerHTML = '';
+            const filtered = problems.filter(p => {
+                return (fGrade === '' || p.grade === fGrade) && (fSubject === '' || p.subject === fSubject) && (fUnit === '' || p.unit.includes(fUnit));
+            });
+            filtered.forEach(p => {
+                const card = document.createElement('div');
+                card.className = `problem-card ${p.subject}`;
+                let content = p.content.startsWith('http') ? `<a href="${p.content}" target="_blank">${p.content}</a>` : p.content;
+                card.innerHTML = `<div class="card-header">${p.grade} / ${getSubjectName(p.subject)} / ${p.unit}</div><div class="card-content">${content}</div>`;
+                listElement.appendChild(card);
+            });
+        }
+
+        // PDFエクスポート機能
+        function exportToPDF() {
+            const fUnit = document.getElementById('filterUnit').value;
+            if(!fUnit) {
+                alert('単元名で絞り込んでからPDFを作成してください。');
+                return;
+            }
+            alert('印刷ダイアログが開きます。「PDFとして保存」を選択してください。');
+            window.print();
+        }
+
+        function getSubjectName(sub) {
+            const map = { math: '算数・数学', lang: '国語', soc: '社会', sci: '理科' };
+            return map[sub];
+        }
+    </script>
+</body>
+</html>
